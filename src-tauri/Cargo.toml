@@ -1,7 +1,7 @@
 [package]
 name = "openusage"
 version = "0.1.1"
-description = "A Tauri App"
+description = "A cross-platform menu bar app for tracking AI coding subscriptions"
 authors = ["you"]
 edition = "2021"
 
@@ -18,16 +18,16 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
+# Core Tauri - Windows compatible features only
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
 time = { version = "0.3.45", features = ["formatting"] }
 dirs = "6"
 log = "0.4"
 reqwest = { version = "0.12", features = ["blocking"] }
-rquickjs = { version = "0.10", features = ["bindgen"] }
+rquickjs = { version = "0.10", features = ["loader", "array-buffer", "classes", "properties"] }
 tauri-plugin-store = "2.4.2"
 base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
@@ -36,3 +36,8 @@ tauri-plugin-aptabase = { git = "https://github.com/aptabase/tauri-plugin-aptaba
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+# Note: tauri-nspanel removed - it's macOS only
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }

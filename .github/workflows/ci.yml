@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        shell: pwsh
+        run: bun install
+
+      - name: Bundle plugins
+        shell: pwsh
+        run: bun run bundle:plugins
+
+      - name: Run tests
+        shell: pwsh
+        run: bun run test --run
+
+      - name: Build frontend
+        shell: pwsh
+        run: bun run build
+
+      - name: Check Tauri backend
+        shell: pwsh
+        run: cargo check --manifest-path src-tauri/Cargo.toml

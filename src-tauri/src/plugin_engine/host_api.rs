@@ -115,6 +115,29 @@ fn inject_fs<'js>(ctx: &Ctx<'js>, host: &Object<'js>) -> rquickjs::Result<()> {
         )?,
     )?;
 
+    fs_obj.set(
+        "list",
+        Function::new(
+            ctx.clone(),
+            move |ctx_inner: Ctx<'_>, path: String| -> rquickjs::Result<Vec<String>> {
+                let expanded = expand_path(&path);
+                let entries = std::fs::read_dir(&expanded).map_err(|e| {
+                    Exception::throw_message(&ctx_inner, &e.to_string())
+                })?;
+
+                let mut items = Vec::new();
+                for entry in entries {
+                    if let Ok(entry) = entry {
+                        if let Ok(name) = entry.file_name().into_string() {
+                            items.push(name);
+                        }
+                    }
+                }
+                Ok(items)
+            },
+        )?,
+    )?;
+
     host.set("fs", fs_obj)?;
     Ok(())
 }

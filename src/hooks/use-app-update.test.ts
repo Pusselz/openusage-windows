@@ -63,19 +63,19 @@ describe("useAppUpdate", () => {
     expect(result.current.updateStatus).toEqual({ status: "ready" })
   })
 
-  it("stays idle when check returns null", async () => {
+  it("transitions to up-to-date when check returns null", async () => {
     checkMock.mockResolvedValue(null)
     const { result } = renderHook(() => useAppUpdate())
     await act(() => Promise.resolve())
-    expect(result.current.updateStatus).toEqual({ status: "idle" })
+    expect(result.current.updateStatus).toEqual({ status: "up-to-date" })
   })
 
-  it("transitions to error when check throws", async () => {
+  it("returns to idle when check throws", async () => {
     checkMock.mockRejectedValue(new Error("network error"))
     const { result } = renderHook(() => useAppUpdate())
     await act(() => Promise.resolve())
     await act(() => Promise.resolve())
-    expect(result.current.updateStatus).toEqual({ status: "error", message: "Update check failed" })
+    expect(result.current.updateStatus).toEqual({ status: "idle" })
   })
 
   it("reports indeterminate progress when content length is unknown", async () => {
@@ -158,8 +158,8 @@ describe("useAppUpdate", () => {
     await act(() => Promise.resolve())
 
     await act(() => result.current.triggerInstall())
-    // Still idle, install ignored
-    expect(result.current.updateStatus).toEqual({ status: "idle" })
+    // Install ignored because status is not "ready"
+    expect(result.current.updateStatus).toEqual({ status: "up-to-date" })
   })
 
   it("prevents concurrent install attempts", async () => {

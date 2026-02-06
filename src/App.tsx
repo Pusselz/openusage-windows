@@ -10,8 +10,9 @@ import { PanelFooter } from "@/components/panel-footer"
 import { OverviewPage } from "@/pages/overview"
 import { ProviderDetailPage } from "@/pages/provider-detail"
 import { SettingsPage } from "@/pages/settings"
-import type { PluginMeta, PluginOutput } from "@/lib/plugin-types"
+import { type PluginMeta, PluginOutput } from "@/lib/plugin-types"
 import { getTrayIconSizePx, renderTrayBarsIcon } from "@/lib/tray-bars-icon"
+import { X } from "lucide-react"
 import { getTrayPrimaryBars } from "@/lib/tray-primary-progress"
 import { useProbeEvents } from "@/hooks/use-probe-events"
 import { useAppUpdate } from "@/hooks/use-app-update"
@@ -19,6 +20,7 @@ import {
   arePluginSettingsEqual,
   DEFAULT_AUTO_UPDATE_INTERVAL,
   DEFAULT_THEME_MODE,
+  DEFAULT_AUTO_START,
   getEnabledPluginIds,
   loadAutoUpdateInterval,
   loadPluginSettings,
@@ -27,6 +29,7 @@ import {
   saveAutoUpdateInterval,
   savePluginSettings,
   saveThemeMode,
+  saveAutoStart,
   type AutoUpdateIntervalMinutes,
   type PluginSettings,
   type ThemeMode,
@@ -58,6 +61,7 @@ function App() {
   const [autoUpdateNextAt, setAutoUpdateNextAt] = useState<number | null>(null)
   const [autoUpdateResetToken, setAutoUpdateResetToken] = useState(0)
   const [themeMode, setThemeMode] = useState<ThemeMode>(DEFAULT_THEME_MODE)
+  const [autoStart, setAutoStart] = useState<boolean>(DEFAULT_AUTO_START)
   const [maxPanelHeightPx, setMaxPanelHeightPx] = useState<number | null>(null)
   const maxPanelHeightPxRef = useRef<number | null>(null)
   const [appVersion, setAppVersion] = useState("...")
@@ -150,22 +154,22 @@ function App() {
   useEffect(() => {
     if (trayInitializedRef.current) return
     let cancelled = false
-    ;(async () => {
-      try {
-        const tray = await TrayIcon.getById("tray")
-        if (cancelled) return
-        trayRef.current = tray
-        trayInitializedRef.current = true
-        setTrayReady(true)
+      ; (async () => {
         try {
-          trayGaugeIconPathRef.current = await resolveResource("icons/tray-icon.png")
+          const tray = await TrayIcon.getById("tray")
+          if (cancelled) return
+          trayRef.current = tray
+          trayInitializedRef.current = true
+          setTrayReady(true)
+          try {
+            trayGaugeIconPathRef.current = await resolveResource("icons/tray-icon.png")
+          } catch (e) {
+            console.error("Failed to resolve tray gauge icon resource:", e)
+          }
         } catch (e) {
-          console.error("Failed to resolve tray gauge icon resource:", e)
+          console.error("Failed to load tray icon handle:", e)
         }
-      } catch (e) {
-        console.error("Failed to load tray icon handle:", e)
-      }
-    })()
+      })()
     return () => {
       cancelled = true
     }
@@ -373,7 +377,7 @@ function App() {
     [getErrorMessage, scheduleTrayIconUpdate]
   )
 
-  const handleBatchComplete = useCallback(() => {}, [])
+  const handleBatchComplete = useCallback(() => { }, [])
 
   const { startBatch } = useProbeEvents({
     onResult: handleProbeResult,
@@ -413,10 +417,21 @@ function App() {
           console.error("Failed to load theme mode:", error)
         }
 
+        let storedAutoStart = DEFAULT_AUTO_START
+        try {
+          const value = await invoke<unknown>("get_auto_start")
+          if (typeof value === "boolean") {
+            storedAutoStart = value
+          }
+        } catch (error) {
+          console.error("Failed to load auto-start setting:", error)
+        }
+
         if (isMounted) {
           setPluginSettings(normalized)
           setAutoUpdateInterval(storedInterval)
           setThemeMode(storedThemeMode)
+          setAutoStart(storedAutoStart)
           const enabledIds = getEnabledPluginIds(normalized)
           setLoadingForPlugins(enabledIds)
           try {
@@ -530,6 +545,25 @@ function App() {
     })
   }, [])
 
+  const handleAutoStartChange = useCallback(async (enabled: boolean) => {
+    try {
+      await invoke("set_auto_start", { enabled })
+      setAutoStart(enabled)
+    } catch (error) {
+      console.error("Failed to set auto-start:", error)
+    }
+
+    void saveAutoStart(enabled).catch((error) => {
+      console.error("Failed to save auto-start setting:", error)
+    })
+  }, [])
+
+  const handleHideWindow = useCallback(() => {
+    invoke("hide_window").catch((error) => {
+      console.error("Failed to hide window:", error)
+    })
+  }, [])
+
   const handleAutoUpdateIntervalChange = useCallback((value: AutoUpdateIntervalMinutes) => {
     setAutoUpdateInterval(value)
     if (pluginSettings) {
@@ -630,6 +664,8 @@ function App() {
           onAutoUpdateIntervalChange={handleAutoUpdateIntervalChange}
           themeMode={themeMode}
           onThemeModeChange={handleThemeModeChange}
+          autoStart={autoStart}
+          onAutoStartChange={handleAutoStartChange}
           updateStatus={updateStatus}
           onCheckForUpdates={checkForUpdates}
         />
@@ -656,6 +692,20 @@ function App() {
             plugins={navPlugins}
           />
           <div className="flex-1 flex flex-col px-3 pt-2 pb-1.5 min-w-0">
+            {/* Window Header / Title Bar */}
+            <div className="flex items-center justify-between mb-2 shrink-0 min-h-[28px]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/50 select-none pl-1">
+                {activeView === 'home' ? 'Dashboard' : activeView === 'settings' ? 'Settings' : 'Plugin Details'}
+              </span>
+              <button
+                onClick={handleHideWindow}
+                className="text-muted-foreground/70 hover:text-foreground p-1.5 rounded-md hover:bg-accent/50 transition-colors -mr-1"
+                title="Minimize to Tray"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
             <div className="flex-1 min-h-0 overflow-y-auto">
               {renderContent()}
             </div>

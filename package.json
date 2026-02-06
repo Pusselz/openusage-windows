@@ -1,12 +1,13 @@
 {
-  "name": "openusage",
+  "name": "openusage-windows",
   "private": true,
   "version": "0.1.1",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:release": "./scripts/build-release.sh",
+    "build:release": "node ./scripts/build-release.mjs",
     "bundle:plugins": "bun copy-bundled.cjs",
     "preview": "vite preview",
     "test": "vitest",

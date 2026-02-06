@@ -1,6 +1,10 @@
 (function () {
-  const STATE_DB =
-    "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"
+  // Platform-aware path selection
+  const IS_WINDOWS = (typeof __openusage_ctx !== 'undefined' && __openusage_ctx.app && __openusage_ctx.app.platform === 'windows');
+  const STATE_DB = IS_WINDOWS
+    ? "~/AppData/Roaming/Cursor/User/globalStorage/state.vscdb"
+    : "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb";
+
   const BASE_URL = "https://api2.cursor.sh"
   const USAGE_URL = BASE_URL + "/aiserver.v1.DashboardService/GetCurrentPeriodUsage"
   const PLAN_URL = BASE_URL + "/aiserver.v1.DashboardService/GetPlanInfo"
@@ -8,11 +12,20 @@
   const CLIENT_ID = "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB"
   const REFRESH_BUFFER_MS = 5 * 60 * 1000 // refresh 5 minutes before expiration
 
+  function getStateDbPath(ctx) {
+    // Determine platform at runtime using ctx.app.platform
+    if (ctx.app && ctx.app.platform === 'windows') {
+      return "~/AppData/Roaming/Cursor/User/globalStorage/state.vscdb";
+    }
+    return "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb";
+  }
+
   function readStateValue(ctx, key) {
     try {
+      const dbPath = getStateDbPath(ctx);
       const sql =
         "SELECT value FROM ItemTable WHERE key = '" + key + "' LIMIT 1;"
-      const json = ctx.host.sqlite.query(STATE_DB, sql)
+      const json = ctx.host.sqlite.query(dbPath, sql)
       const rows = ctx.util.tryParseJson(json)
       if (!Array.isArray(rows)) {
         throw new Error("sqlite returned invalid json")
@@ -28,6 +41,7 @@
 
   function writeStateValue(ctx, key, value) {
     try {
+      const dbPath = getStateDbPath(ctx);
       // Escape single quotes in value for SQL
       const escaped = String(value).replace(/'/g, "''")
       const sql =
@@ -36,7 +50,7 @@
         "', '" +
         escaped +
         "');"
-      ctx.host.sqlite.exec(STATE_DB, sql)
+      ctx.host.sqlite.exec(dbPath, sql)
       return true
     } catch (e) {
       ctx.host.log.warn("sqlite write failed for " + key + ": " + String(e))

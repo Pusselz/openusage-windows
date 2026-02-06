@@ -18,9 +18,11 @@ const SETTINGS_STORE_PATH = "settings.json";
 const PLUGIN_SETTINGS_KEY = "plugins";
 const AUTO_UPDATE_SETTINGS_KEY = "autoUpdateInterval";
 const THEME_MODE_KEY = "themeMode";
+const AUTO_START_KEY = "autoStart";
 
 export const DEFAULT_AUTO_UPDATE_INTERVAL: AutoUpdateIntervalMinutes = 15;
 export const DEFAULT_THEME_MODE: ThemeMode = "system";
+export const DEFAULT_AUTO_START = false;
 
 const AUTO_UPDATE_INTERVALS: AutoUpdateIntervalMinutes[] = [5, 15, 30, 60];
 const THEME_MODES: ThemeMode[] = ["system", "light", "dark"];
@@ -136,4 +138,15 @@ export async function saveThemeMode(mode: ThemeMode): Promise<void> {
 export function getEnabledPluginIds(settings: PluginSettings): string[] {
   const disabledSet = new Set(settings.disabled);
   return settings.order.filter((id) => !disabledSet.has(id));
+}
+
+export async function loadAutoStart(): Promise<boolean> {
+  const stored = await store.get<unknown>(AUTO_START_KEY);
+  if (typeof stored === "boolean") return stored;
+  return DEFAULT_AUTO_START;
+}
+
+export async function saveAutoStart(enabled: boolean): Promise<void> {
+  await store.set(AUTO_START_KEY, enabled);
+  await store.save();
 }

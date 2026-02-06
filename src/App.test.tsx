@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   saveAutoUpdateIntervalMock: vi.fn(),
   loadThemeModeMock: vi.fn(),
   saveThemeModeMock: vi.fn(),
+  loadAutoStartMock: vi.fn(),
+  saveAutoStartMock: vi.fn(),
   probeHandlers: null as null | { onResult: (output: any) => void; onBatchComplete: () => void },
   trayGetByIdMock: vi.fn(),
   traySetIconMock: vi.fn(),
@@ -115,6 +117,8 @@ vi.mock("@/lib/settings", async () => {
     saveAutoUpdateInterval: state.saveAutoUpdateIntervalMock,
     loadThemeMode: state.loadThemeModeMock,
     saveThemeMode: state.saveThemeModeMock,
+    loadAutoStart: state.loadAutoStartMock,
+    saveAutoStart: state.saveAutoStartMock,
   }
 })
 
@@ -133,6 +137,8 @@ describe("App", () => {
     state.saveAutoUpdateIntervalMock.mockReset()
     state.loadThemeModeMock.mockReset()
     state.saveThemeModeMock.mockReset()
+    state.loadAutoStartMock.mockReset()
+    state.saveAutoStartMock.mockReset()
     state.trayGetByIdMock.mockReset()
     state.traySetIconMock.mockReset()
     state.traySetIconAsTemplateMock.mockReset()
@@ -141,6 +147,8 @@ describe("App", () => {
     state.saveAutoUpdateIntervalMock.mockResolvedValue(undefined)
     state.loadThemeModeMock.mockResolvedValue("system")
     state.saveThemeModeMock.mockResolvedValue(undefined)
+    state.loadAutoStartMock.mockResolvedValue(false)
+    state.saveAutoStartMock.mockResolvedValue(undefined)
     Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
       configurable: true,
       get() {
@@ -262,10 +270,10 @@ describe("App", () => {
     render(<App />)
     const settingsButtons = await screen.findAllByRole("button", { name: "Settings" })
     await userEvent.click(settingsButtons[0])
-    const checkboxes = await screen.findAllByRole("checkbox")
-    await userEvent.click(checkboxes[0])
+    const alphaCheckbox = await screen.findByTestId("plugin-toggle-a")
+    await userEvent.click(alphaCheckbox)
     expect(state.savePluginSettingsMock).toHaveBeenCalled()
-    await userEvent.click(checkboxes[0])
+    await userEvent.click(alphaCheckbox)
     expect(state.savePluginSettingsMock).toHaveBeenCalledTimes(2)
   })
 
@@ -353,8 +361,8 @@ describe("App", () => {
     render(<App />)
     const settingsButtons = await screen.findAllByRole("button", { name: "Settings" })
     await userEvent.click(settingsButtons[0])
-    const checkboxes = await screen.findAllByRole("checkbox")
-    await userEvent.click(checkboxes[1])
+    const betaCheckbox = await screen.findByTestId("plugin-toggle-b")
+    await userEvent.click(betaCheckbox)
     await waitFor(() => expect(state.startBatchMock).toHaveBeenCalled())
     expect(errorSpy).toHaveBeenCalled()
     errorSpy.mockRestore()
@@ -365,8 +373,8 @@ describe("App", () => {
     render(<App />)
     const settingsButtons = await screen.findAllByRole("button", { name: "Settings" })
     await userEvent.click(settingsButtons[0])
-    const checkboxes = await screen.findAllByRole("checkbox")
-    await userEvent.click(checkboxes[1])
+    const betaCheckbox = await screen.findByTestId("plugin-toggle-b")
+    await userEvent.click(betaCheckbox)
     await waitFor(() => expect(state.startBatchMock).toHaveBeenCalledWith(["b"]))
   })
 
@@ -430,8 +438,8 @@ describe("App", () => {
     await userEvent.click(settingsButtons[0])
 
     // Toggle then reorder quickly (within debounce window) to force timer replacement.
-    const checkboxes = await screen.findAllByRole("checkbox")
-    await userEvent.click(checkboxes[0])
+    const alphaCheckbox = await screen.findByTestId("plugin-toggle-a")
+    await userEvent.click(alphaCheckbox)
     dndState.latestOnDragEnd?.({ active: { id: "a" }, over: { id: "b" } })
 
     expect(state.savePluginSettingsMock).toHaveBeenCalled()

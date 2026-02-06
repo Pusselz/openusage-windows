@@ -11,8 +11,8 @@ vi.mock("@dnd-kit/core", () => ({
     return <div data-testid="dnd-context">{children}</div>
   },
   closestCenter: vi.fn(),
-  PointerSensor: class {},
-  KeyboardSensor: class {},
+  PointerSensor: class { },
+  KeyboardSensor: class { },
   useSensor: vi.fn((_sensor: any, options?: any) => ({ sensor: _sensor, options })),
   useSensors: vi.fn((...sensors: any[]) => sensors),
 }))
@@ -51,6 +51,8 @@ const defaultProps = {
   onAutoUpdateIntervalChange: vi.fn(),
   themeMode: "system" as const,
   onThemeModeChange: vi.fn(),
+  autoStart: false,
+  onAutoStartChange: vi.fn(),
   updateStatus: { status: "idle" } as const,
   onCheckForUpdates: vi.fn(),
 }
@@ -72,8 +74,8 @@ describe("SettingsPage", () => {
         onToggle={onToggle}
       />
     )
-    const checkboxes = screen.getAllByRole("checkbox")
-    await userEvent.click(checkboxes[1])
+    const betaCheckbox = screen.getByTestId("plugin-toggle-b")
+    await userEvent.click(betaCheckbox)
     expect(onToggle).toHaveBeenCalledWith("b")
   })
 

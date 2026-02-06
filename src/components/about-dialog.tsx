@@ -78,18 +78,17 @@ export function AboutDialog({ version, onClose }: AboutDialogProps) {
 
         <div className="text-sm text-muted-foreground space-y-1">
           <p>
-            Built by{" "}
-            <ExternalLink href="https://itsbyrob.in/x">Robin Ebers</ExternalLink>
-          </p>
-          <p>
-            Tray icon can show up to 4 usage bars. Plugins may declare one
-            primary progress metric.
+            Windows port of the original OpenUsage project.
           </p>
           <p>
             Open source on{" "}
             <ExternalLink href="https://github.com/robinebers/openusage">
               GitHub
             </ExternalLink>
+          </p>
+          <p>
+            Tray icon can show up to 4 usage bars. Plugins may declare one
+            primary progress metric.
           </p>
           <p className="text-xs pt-1">Contributions welcome</p>
         </div>

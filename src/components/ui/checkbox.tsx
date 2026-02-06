@@ -6,9 +6,16 @@ interface CheckboxProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   className?: string;
+  "aria-label"?: string;
+  "data-testid"?: string;
 }
 
-export function Checkbox({ checked, onCheckedChange, className }: CheckboxProps) {
+export function Checkbox({
+  checked,
+  onCheckedChange,
+  className,
+  ...rest
+}: CheckboxProps) {
   return (
     <BaseCheckbox.Root
       checked={checked}
@@ -21,6 +28,7 @@ export function Checkbox({ checked, onCheckedChange, className }: CheckboxProps)
         "transition-colors",
         className
       )}
+      {...rest}
     >
       <BaseCheckbox.Indicator className="flex items-center justify-center text-primary-foreground">
         <Check className="h-3 w-3" strokeWidth={3} />

@@ -84,6 +84,7 @@ function SortablePluginItem({
 
       <Checkbox
         key={`${plugin.id}-${plugin.enabled}`}
+        data-testid={`plugin-toggle-${plugin.id}`}
         checked={plugin.enabled}
         onCheckedChange={() => onToggle(plugin.id)}
       />
@@ -99,6 +100,8 @@ interface SettingsPageProps {
   onAutoUpdateIntervalChange: (value: AutoUpdateIntervalMinutes) => void;
   themeMode: ThemeMode;
   onThemeModeChange: (value: ThemeMode) => void;
+  autoStart: boolean;
+  onAutoStartChange: (enabled: boolean) => void;
   updateStatus: UpdateStatus;
   onCheckForUpdates: () => void;
 }
@@ -111,6 +114,8 @@ export function SettingsPage({
   onAutoUpdateIntervalChange,
   themeMode,
   onThemeModeChange,
+  autoStart,
+  onAutoStartChange,
   updateStatus,
   onCheckForUpdates,
 }: SettingsPageProps) {
@@ -160,6 +165,19 @@ export function SettingsPage({
               );
             })}
           </div>
+        </div>
+      </section>
+      <section>
+        <h3 className="text-lg font-semibold mb-1">Startup</h3>
+        <div className="bg-muted/50 rounded-lg p-3">
+          <label className="flex items-center justify-between cursor-pointer">
+            <span className="text-sm">Launch on Windows startup</span>
+            <Checkbox
+              data-testid="startup-toggle"
+              checked={autoStart}
+              onCheckedChange={(checked) => onAutoStartChange(checked === true)}
+            />
+          </label>
         </div>
       </section>
       <section>
@@ -223,9 +241,9 @@ export function SettingsPage({
           onClick={onCheckForUpdates}
           disabled={updateStatus.status === "checking" || updateStatus.status === "downloading" || updateStatus.status === "installing" || updateStatus.status === "ready" || updateStatus.status === "up-to-date"}
         >
-          {updateStatus.status === "checking" ? "Checking..." 
+          {updateStatus.status === "checking" ? "Checking..."
             : updateStatus.status === "up-to-date" ? "No update available"
-            : "Check for updates"}
+              : "Check for updates"}
         </Button>
       </section>
     </div>

@@ -1,41 +1,18 @@
+// Windows tray implementation
+// Adapted from macOS version to work with standard windows
+
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_nspanel::ManagerExt;
 
-use crate::panel::position_panel_at_tray_icon;
-
-macro_rules! get_or_init_panel {
-    ($app_handle:expr) => {
-        match $app_handle.get_webview_panel("main") {
-            Ok(panel) => Some(panel),
-            Err(_) => {
-                if let Err(err) = crate::panel::init($app_handle) {
-                    log::error!("Failed to init panel: {}", err);
-                    None
-                } else {
-                    match $app_handle.get_webview_panel("main") {
-                        Ok(panel) => Some(panel),
-                        Err(err) => {
-                            log::error!("Panel missing after init: {:?}", err);
-                            None
-                        }
-                    }
-                }
-            }
-        }
-    };
-}
-
-fn show_panel(app_handle: &AppHandle) {
-    if let Some(panel) = get_or_init_panel!(app_handle) {
-        panel.show_and_make_key();
-    }
-}
+use crate::panel::{position_panel_at_tray_icon, show_panel, hide_panel, is_panel_visible};
 
 pub fn create(app_handle: &AppHandle) -> tauri::Result<()> {
+    // Ensure panel behavior is configured once during startup.
+    crate::panel::init(app_handle)?;
+
     let tray_icon_path = app_handle
         .path()
         .resolve("icons/tray-icon.png", BaseDirectory::Resource)?;
@@ -51,7 +28,6 @@ pub fn create(app_handle: &AppHandle) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id("tray")
         .icon(icon)
-        .icon_as_template(true)
         .tooltip("OpenUsage")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -83,17 +59,13 @@ pub fn create(app_handle: &AppHandle) -> tauri::Result<()> {
             } = event
             {
                 if button_state == MouseButtonState::Up {
-                    let Some(panel) = get_or_init_panel!(app_handle) else {
-                        return;
-                    };
-
-                    if panel.is_visible() {
-                        panel.hide();
+                    if is_panel_visible(app_handle) {
+                        hide_panel(app_handle);
                         return;
                     }
 
-                    // macOS quirk: must show window before positioning to another monitor
-                    panel.show_and_make_key();
+                    // Show window and position it near tray
+                    show_panel(app_handle);
                     position_panel_at_tray_icon(app_handle, rect.position, rect.size);
                 }
             }

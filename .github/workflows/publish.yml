@@ -16,15 +16,7 @@ permissions:
 
 jobs:
   publish:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-    runs-on: ${{ matrix.platform }}
+    runs-on: windows-latest
     env:
       RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
     steps:
@@ -32,101 +24,104 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG }}
 
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          if (-not $env:RELEASE_TAG) {
+            throw "Missing RELEASE_TAG (push a v* tag, or provide workflow_dispatch input 'tag')."
+          }
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Invalid RELEASE_TAG: $env:RELEASE_TAG (expected vMAJOR.MINOR.PATCH)"
+          }
+
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "latest"
-      - run: bun install
-      - name: Bundle plugins
-        run: bun run bundle:plugins
-      - name: Verify bundled plugins
-        run: |
-          COUNT=$(find src-tauri/resources/bundled_plugins -maxdepth 2 -name plugin.json | wc -l | tr -d ' ')
-          if [[ "$COUNT" -lt 1 ]]; then
-            echo "No bundled plugins found under src-tauri/resources/bundled_plugins."
-            exit 1
-          fi
+          bun-version: latest
 
-      - name: Validate release tag
+      - name: Install dependencies
+        shell: pwsh
+        run: bun install
+
+      - name: Set updater endpoint for this repository
+        shell: pwsh
         run: |
-          if [[ -z "$RELEASE_TAG" ]]; then
-            echo "Missing RELEASE_TAG (push a v* tag, or provide workflow_dispatch input 'tag')."
-            exit 1
-          fi
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid RELEASE_TAG: $RELEASE_TAG (expected vMAJOR.MINOR.PATCH)"
-            exit 1
-          fi
+          $configPath = "src-tauri/tauri.conf.json"
+          $config = Get-Content -Raw $configPath | ConvertFrom-Json
+          $endpoint = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/latest.json"
+          $config.plugins.updater.endpoints = @($endpoint)
+          $config | ConvertTo-Json -Depth 100 | Set-Content -Path $configPath -Encoding utf8
+          Write-Host "Updater endpoint set to $endpoint"
+
+      - name: Bundle plugins
+        shell: pwsh
+        run: bun run bundle:plugins
+
+      - name: Verify bundled plugins
+        shell: pwsh
+        run: |
+          $count = (Get-ChildItem -Path "src-tauri/resources/bundled_plugins" -Filter "plugin.json" -Recurse | Measure-Object).Count
+          if ($count -lt 1) {
+            throw "No bundled plugins found under src-tauri/resources/bundled_plugins."
+          }
 
       - name: Validate app version matches tag
+        shell: pwsh
         run: |
-          TAG_VERSION="${RELEASE_TAG#v}"
+          $tagVersion = $env:RELEASE_TAG.TrimStart("v")
+          $tauriConf = Get-Content -Raw "src-tauri/tauri.conf.json" | ConvertFrom-Json
+          $tauriVersion = $tauriConf.version
+          $cargoLine = Select-String -Path "src-tauri/Cargo.toml" -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1
+          $cargoVersion = $cargoLine.Matches[0].Groups[1].Value
+          $pkgVersion = (Get-Content -Raw "package.json" | ConvertFrom-Json).version
 
-          TAURI_CONF_VERSION=$(node -p 'require("./src-tauri/tauri.conf.json").version')
-          CARGO_VERSION=$(awk -F'"' '/^version =/ { print $2; exit }' ./src-tauri/Cargo.toml)
-          PKG_VERSION=$(node -p 'require("./package.json").version')
+          if ($tauriVersion -ne $tagVersion) {
+            throw "src-tauri/tauri.conf.json version ($tauriVersion) != tag version ($tagVersion)"
+          }
+          if ($cargoVersion -ne $tagVersion) {
+            throw "src-tauri/Cargo.toml version ($cargoVersion) != tag version ($tagVersion)"
+          }
+          if ($pkgVersion -ne $tagVersion) {
+            throw "package.json version ($pkgVersion) != tag version ($tagVersion)"
+          }
 
-          if [[ "$TAURI_CONF_VERSION" != "$TAG_VERSION" ]]; then
-            echo "src-tauri/tauri.conf.json version ($TAURI_CONF_VERSION) != tag version ($TAG_VERSION)"
-            exit 1
-          fi
-          if [[ "$CARGO_VERSION" != "$TAG_VERSION" ]]; then
-            echo "src-tauri/Cargo.toml version ($CARGO_VERSION) != tag version ($TAG_VERSION)"
-            exit 1
-          fi
-          if [[ "$PKG_VERSION" != "$TAG_VERSION" ]]; then
-            echo "package.json version ($PKG_VERSION) != tag version ($TAG_VERSION)"
-            exit 1
-          fi
-
-      - name: Import Apple Developer Certificate
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
-          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security set-keychain-settings -t 3600 -u build.keychain
-          security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
-          rm certificate.p12
+      - name: Run tests
+        shell: pwsh
+        run: bun run test --run
 
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: ${{ env.RELEASE_TAG }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
-          args: ${{ matrix.args }}
 
       - name: Verify updater assets uploaded
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ASSETS=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | tr -d '\r')
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            const release = await github.rest.repos.getReleaseByTag({
+              owner,
+              repo,
+              tag,
+            });
 
-          printf '%s\n' "$ASSETS" | grep -Fxq 'latest.json' || { echo "Missing updater manifest: latest.json"; exit 1; }
-          printf '%s\n' "$ASSETS" | grep -Eq '\.sig$' || { echo "Missing updater signatures (.sig)"; exit 1; }
+            const assetNames = release.data.assets.map((asset) => asset.name);
+            if (!assetNames.includes("latest.json")) {
+              core.setFailed(`Missing updater manifest: latest.json (assets: ${assetNames.join(", ")})`);
+              return;
+            }
+            if (!assetNames.some((name) => name.endsWith(".sig"))) {
+              core.setFailed(`Missing updater signatures (.sig) (assets: ${assetNames.join(", ")})`);
+            }

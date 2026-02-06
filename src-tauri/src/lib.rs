@@ -60,7 +60,9 @@ pub struct ProbeBatchComplete {
 
 #[tauri::command]
 fn init_panel(app_handle: tauri::AppHandle) {
-    panel::init(&app_handle).expect("Failed to initialize panel");
+    if let Err(e) = panel::init(&app_handle) {
+        log::error!("Failed to initialize panel: {}", e);
+    }
 }
 
 #[tauri::command]
@@ -207,6 +209,104 @@ fn list_plugins(state: tauri::State<'_, Mutex<AppState>>) -> Vec<PluginMeta> {
         .collect()
 }
 
+#[tauri::command]
+fn set_auto_start(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        let exe_path = std::env::current_exe()
+            .map_err(|e| format!("Failed to get exe path: {}", e))?;
+        let exe_value = format!("\"{}\"", exe_path.to_string_lossy());
+
+        let key_path = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let app_name = "OpenUsage";
+
+        if enabled {
+            // Add to startup registry
+            let output = Command::new("reg")
+                .args([
+                    "add",
+                    key_path,
+                    "/v",
+                    app_name,
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &exe_value,
+                    "/f",
+                ])
+                .output()
+                .map_err(|e| format!("Failed to run reg command: {}", e))?;
+
+            if !output.status.success() {
+                return Err(format!("Failed to add registry key: {}",
+                    String::from_utf8_lossy(&output.stderr)));
+            }
+        } else {
+            // Remove from startup registry
+            let output = Command::new("reg")
+                .args([
+                    "delete",
+                    key_path,
+                    "/v",
+                    app_name,
+                    "/f",
+                ])
+                .output()
+                .map_err(|e| format!("Failed to run reg command: {}", e))?;
+
+            // Ignore error if key doesn't exist
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                if !stderr.contains("The system was unable to find the specified registry key") {
+                    log::warn!("Failed to remove registry key (may not exist): {}", stderr);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = enabled;
+        Err("Auto-start is only supported on Windows".to_string())
+    }
+}
+
+#[tauri::command]
+fn get_auto_start() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        let key_path = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let app_name = "OpenUsage";
+
+        let output = Command::new("reg")
+            .args([
+                "query",
+                key_path,
+                "/v",
+                app_name,
+            ])
+            .output()
+            .map_err(|e| format!("Failed to run reg command: {}", e))?;
+
+        Ok(output.status.success())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+fn hide_window(app_handle: tauri::AppHandle) {
+    let _ = panel::hide_panel(&app_handle);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let runtime = tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime");
@@ -216,15 +316,19 @@ pub fn run() {
         .plugin(tauri_plugin_aptabase::Builder::new("A-US-6435241436").build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .plugin(tauri_nspanel::init())
+        // Note: tauri_nspanel removed - it's macOS only
         .plugin(tauri_plugin_log::Builder::new().level(log::LevelFilter::Info).build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             init_panel,
             start_probe_batch,
-            list_plugins
+            list_plugins,
+            set_auto_start,
+            get_auto_start,
+            hide_window
         ])
         .setup(|app| {
+            // macOS-specific activation policy - skip on Windows
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 

@@ -95,8 +95,9 @@ export function useAppUpdate(): UseAppUpdateReturn {
     } catch (err) {
       inFlightRef.current.checking = false
       if (!mountedRef.current) return
-      console.error("Update check failed:", err)
-      setStatus({ status: "error", message: "Update check failed" })
+      // Silently ignore update check failures (likely due to missing upstream/fork config)
+      console.warn("Update check failed (suppressed):", err)
+      setStatus({ status: "idle" })
     }
   }, [setStatus])
 
